@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SellSnap Owner Unlock</title>
+    <style>
+      :root {
+        --bg: #edf2f5;
+        --surface: #ffffff;
+        --ink: #101820;
+        --muted: #64717d;
+        --line: #d7e0e7;
+        --accent: #12b981;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: var(--ink);
+        background: var(--bg);
+      }
+
+      main {
+        width: min(100%, 560px);
+        margin: 0 auto;
+        padding: 18px 12px;
+      }
+
+      section {
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface);
+      }
+
+      h1 {
+        margin: 0 0 4px;
+        font-size: 24px;
+      }
+
+      p {
+        margin: 0 0 16px;
+        color: var(--muted);
+        line-height: 1.45;
+      }
+
+      label {
+        display: block;
+        margin-top: 12px;
+      }
+
+      span {
+        display: block;
+        margin-bottom: 6px;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 900;
+        text-transform: uppercase;
+      }
+
+      input,
+      select,
+      textarea,
+      button {
+        width: 100%;
+        font: inherit;
+      }
+
+      input,
+      select,
+      textarea {
+        min-height: 46px;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        color: var(--ink);
+        background: #f8fafb;
+      }
+
+      textarea {
+        min-height: 150px;
+        resize: vertical;
+      }
+
+      button {
+        min-height: 48px;
+        margin-top: 14px;
+        border: 0;
+        border-radius: 8px;
+        color: #ffffff;
+        background: var(--ink);
+        font-weight: 900;
+        cursor: pointer;
+      }
+
+      .warn {
+        margin-top: 14px;
+        padding: 10px;
+        border-radius: 8px;
+        color: #6d3d00;
+        background: #fff3d0;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section>
+        <h1>SellSnap Owner Unlock</h1>
+        <p>Generate a license after the buyer sends payment proof and their device code.</p>
+
+        <label>
+          <span>Device code</span>
+          <input id="deviceInput" placeholder="SS-XXXX-XXXX-XXXX-XXXX">
+        </label>
+
+        <label>
+          <span>Plan</span>
+          <select id="planInput">
+            <option value="monthly">30 days Pro - 5 USDT / 99 Birr</option>
+            <option value="yearly" selected>1 year Pro - 24 USDT / 499 Birr</option>
+            <option value="lifetime">Lifetime - 59 USDT / 1499 Birr</option>
+          </select>
+        </label>
+
+        <label>
+          <span>Market</span>
+          <select id="marketInput">
+            <option value="foreign" selected>Foreign - USDT TRC20</option>
+            <option value="ethiopia">Ethiopia - CBE Birr</option>
+          </select>
+        </label>
+
+        <label>
+          <span>Amount received</span>
+          <input id="amountInput" type="text" value="24 USDT">
+        </label>
+
+        <label>
+          <span>Transaction hash</span>
+          <input id="txInput" placeholder="Optional but recommended">
+        </label>
+
+        <label>
+          <span>Expires</span>
+          <input id="expiresInput" type="date">
+        </label>
+
+        <button id="generateButton" type="button">Generate Unlock Code</button>
+
+        <label>
+          <span>Unlock code</span>
+          <textarea id="codeOutput" spellcheck="false"></textarea>
+        </label>
+
+        <button id="copyButton" type="button">Copy Code</button>
+
+        <div class="warn">
+          Keep this file private. Do not upload owner-unlock.html with the public app.
+        </div>
+      </section>
+    </main>
+
+    <script>
+      "use strict";
+
+      const APP_ID = "sellsnap-studio";
+      const PRIVATE_KEY_JWK = {
+        key_ops: ["sign"],
+        ext: true,
+        kty: "EC",
+        x: "77439jExE2-fYb_fCLuKOEblK_7jAPZf901ud9wEbyA",
+        y: "QbsjGOUpgqK-oMHqJj1S74zkZ4g9xjnI0yhiWq2ZeIE",
+        crv: "P-256",
+        d: "QC6wVsNDtt2Tt4wTzLiy0RUdNZInhOPdKeey0VG7Q4Y"
+      };
+
+      const deviceInput = document.querySelector("#deviceInput");
+      const planInput = document.querySelector("#planInput");
+      const marketInput = document.querySelector("#marketInput");
+      const amountInput = document.querySelector("#amountInput");
+      const txInput = document.querySelector("#txInput");
+      const expiresInput = document.querySelector("#expiresInput");
+      const codeOutput = document.querySelector("#codeOutput");
+      const generateButton = document.querySelector("#generateButton");
+      const copyButton = document.querySelector("#copyButton");
+
+      expiresInput.value = expiryForPlan("yearly");
+
+      planInput.addEventListener("change", () => {
+        expiresInput.disabled = planInput.value === "lifetime";
+        expiresInput.value = expiryForPlan(planInput.value);
+        amountInput.value = amountForPlan(planInput.value, marketInput.value);
+      });
+      marketInput.addEventListener("change", () => {
+        amountInput.value = amountForPlan(planInput.value, marketInput.value);
+      });
+      generateButton.addEventListener("click", generate);
+      copyButton.addEventListener("click", () => navigator.clipboard.writeText(codeOutput.value));
+
+      async function generate() {
+        const device = deviceInput.value.trim().toUpperCase();
+        if (!device.startsWith("SS-")) {
+          codeOutput.value = "Enter a valid SellSnap device code.";
+          return;
+        }
+
+        const payload = {
+          v: 1,
+          app: APP_ID,
+          device,
+          plan: planInput.value,
+          market: marketInput.value,
+          exp: planInput.value === "lifetime" ? "lifetime" : expiresInput.value,
+          amount: amountInput.value.trim(),
+          tx: txInput.value.trim(),
+          issued: new Date().toISOString()
+        };
+
+        const payloadB64 = bytesToBase64Url(textEncode(JSON.stringify(payload)));
+        const key = await crypto.subtle.importKey(
+          "jwk",
+          PRIVATE_KEY_JWK,
+          { name: "ECDSA", namedCurve: "P-256" },
+          false,
+          ["sign"]
+        );
+        const signature = await crypto.subtle.sign(
+          { name: "ECDSA", hash: "SHA-256" },
+          key,
+          textEncode(payloadB64)
+        );
+        codeOutput.value = `${payloadB64}.${bytesToBase64Url(new Uint8Array(signature))}`;
+      }
+
+      function expiryForPlan(plan) {
+        const date = new Date();
+        if (plan === "monthly") date.setDate(date.getDate() + 30);
+        if (plan === "yearly") date.setFullYear(date.getFullYear() + 1);
+        return date.toISOString().slice(0, 10);
+      }
+
+      function amountForPlan(plan, market) {
+        if (market === "ethiopia") {
+          if (plan === "monthly") return "99 Birr CBE";
+          if (plan === "lifetime") return "1499 Birr CBE";
+          return "499 Birr CBE";
+        }
+        if (plan === "monthly") return "5 USDT";
+        if (plan === "lifetime") return "59 USDT";
+        return "24 USDT";
+      }
+
+      function textEncode(value) {
+        return new TextEncoder().encode(value);
+      }
+
+      function bytesToBase64Url(bytes) {
+        const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
+        return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+      }
+    </script>
+  </body>
+</html>
